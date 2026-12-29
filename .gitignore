@@ -1,0 +1,15 @@
+# Dependencies & builds
+node_modules/
+frontend/dist/
+coverage/
+
+# Environment & secrets
+.env
+*.env.local
+
+# Logs & OS / IDE
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
