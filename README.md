@@ -1,118 +1,104 @@
-# PulseNet — Realtime Social Network
+# PulseNet — Red Social en Tiempo Real
 
-A full-stack, real-time **social network** built with **React 18 + Vite**, **Node.js + Express**, **Socket.IO**, **MongoDB 7**, **JWT authentication**, and **Docker Compose**.
+[![CI](https://github.com/thelimmp/realtime-social-network/actions/workflows/ci.yml/badge.svg)](https://github.com/thelimmp/realtime-social-network/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-Tiempo%20Real-010101?style=flat-square&logo=socketdotio&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-7-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-10B981?style=flat-square)
 
-Originally developed for the *Programming Languages* course (7th Semester, Systems Engineering — UNA Puno) and completely refactored with real JWT + WebSocket authentication, persistent chat storage in MongoDB, likes & comments, typing indicators, friend requests, profile avatars, dark/light mode, automated REST + Socket.IO integration tests, and CI.
+**Red social full-stack en tiempo real** construida con **React 18 + Vite 6**, **Node.js + Express**, **Socket.IO**, **MongoDB 7**, autenticación **JWT + bcryptjs** y **Docker Compose**. Incluye *feed* en vivo, likes, comentarios, chat general y privado 1 a 1 persistido en BD, indicadores de escritura, gestión de amigos, modo oscuro/claro, pruebas de integración y CI.
 
----
+## Características principales
 
-## Architecture
+- **Autenticación segura (`JWT` + `bcryptjs`):** verificada tanto en endpoints REST (`Authorization: Bearer <token>`) como en el *handshake* de Socket.IO (`auth.token`), evitando suplantación de identidad.
+- **Persistencia completa (`MongoSocialStore` / `MemorySocialStore`):** publicaciones, likes, comentarios, solicitudes de amistad y **todos los mensajes de chat** (general y privados) sobreviven recargas.
+- **Eventos en tiempo real:** presencia en línea deduplicada entre pestañas, likes/comentarios en vivo, edición/eliminación validada por `userId`, indicadores de escritura (*typing*) y badges de mensajes no leídos.
+- **Experiencia moderna:** proxy inverso Nginx para REST y WebSockets, perfiles editables (nombre, edad, bio, avatar), botón ver/ocultar contraseña y **modo oscuro/claro**.
+
+## Arquitectura
 
 ```mermaid
 flowchart LR
-    B["Browser (localhost:3000)"] --> F["frontend (Nginx + React 18 SPA)"]
+    B["Navegador (localhost:3000)"] --> F["frontend (Nginx + React 18 SPA)"]
     F -->|"/api/* & /socket.io/* proxy"| A["backend (Express + Socket.IO :4000)"]
-    A -->|"Mongoose (Users, Posts, Messages)"| M["mongodb (MongoDB 7 + volume)"]
+    A -->|"Mongoose (Users, Posts, Messages)"| M["mongodb (MongoDB 7 + volumen)"]
 ```
 
-- **Auth:** `bcryptjs` password hashing + signed **JWT** verified on both REST endpoints (`Authorization: Bearer <token>`) and Socket.IO handshakes (`auth.token`).
-- **Persistence:** Posts, likes, comments, friend graphs, and **all chat messages** (general & 1-on-1 private rooms) are stored via a repository abstraction (`MongoSocialStore` in production / `MemorySocialStore` for tests & instant local preview).
-- **Real-time events:** Live feed updates, likes, comments, deduplicated online presence, persisted general/private chat with edit/delete validated by `userId` (survives reloads!), typing indicators, and friend-request notifications.
+## Endpoints API (REST)
 
----
+| Método | Ruta | Auth | Descripción |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/health` | Pública | Estado del servidor, almacenamiento activo y BD |
+| `POST` | `/api/auth/register` | Pública | Registro de cuenta (`{ token, user }`) |
+| `POST` | `/api/auth/login` | Pública | Inicio de sesión (`{ token, user }`) |
+| `GET` | `/api/auth/me` | JWT | Perfil del usuario autenticado |
+| `GET` / `POST` | `/api/posts` | JWT | Feed ordenado y creación de posts (imagen base64 ≤ 2 MB) |
+| `PUT` / `DELETE` | `/api/posts/:id` | JWT | Edita o elimina post propio (`403` si no es autor) |
+| `POST` | `/api/posts/:id/like` | JWT | Alterna *like* en publicación |
+| `POST` / `DELETE` | `/api/posts/:id/comments` | JWT | Crea o elimina comentarios |
+| `GET` / `PUT` | `/api/profile/:id` · `/api/profile/me` | JWT | Consulta y edición de perfil |
+| `GET` / `POST` / `DELETE` | `/api/friends/*` | JWT | Solicitudes, aceptar/rechazar y eliminar amigos |
+| `GET` | `/api/messages/general` · `/private/:userId` | JWT | Historial persistido de chat general y 1 a 1 |
 
-## Quick Start
+## Eventos Socket.IO (autenticados con JWT)
 
-### Option 1 — Full Stack with Docker Compose
+- **Presencia y feed:** `presence:update`, `posts:nuevo`, `posts:actualizado`, `posts:eliminado`, `posts:liked`, `posts:commented`, `friends:updated`.
+- **Chat general:** `chat:history`, `chat:send`, `chat:new`, `chat:edit`, `chat:updated`, `chat:delete`, `chat:deleted`, `chat:typing`.
+- **Chat privado 1 a 1:** `pm:history`, `pm:send`, `pm:new`, `pm:edit`, `pm:updated`, `pm:delete`, `pm:deleted`, `pm:typing`.
+
+## Inicio rápido
+
+### Opción 1 — Stack completo con Docker Compose
 
 ```bash
-cp .env.example .env   # optional — customize JWT_SECRET, DB creds, ports
+git clone https://github.com/thelimmp/realtime-social-network.git
+cd realtime-social-network
+cp .env.example .env   # opcional: personaliza JWT_SECRET, puertos o BD
 docker compose up --build
 ```
 
-Open `http://localhost:3000` (if port `3000` is busy, run `FRONTEND_PORT=3001 docker compose up --build`).
+Abre `http://localhost:3000` (si el puerto `3000` está ocupado: `FRONTEND_PORT=3001 docker compose up --build`).
 
-### Option 2 — Local Preview Without Docker (in-memory mode)
+### Opción 2 — Vista previa local sin Docker (modo memoria)
 
 ```bash
-# Terminal 1: Backend (pre-seeded with 2 demo accounts, posts & chat)
-cd backend
-npm install
-npm start
+# Terminal 1: Backend (precargado con 2 cuentas demo)
+cd backend && npm install && npm start
 
-# Terminal 2: Frontend (Vite dev server with /api & /socket.io WS proxy)
-cd frontend
-npm install
-npm run dev
+# Terminal 2: Frontend (Vite dev server con proxy REST + WS)
+cd frontend && npm install && npm run dev
 ```
 
-Demo accounts (only in `memory` mode):
+Cuentas demo precargadas:
 - `andersson@demo.com` / `Demo123!`
 - `sofia@demo.com` / `Demo123!`
 
-*(Tip: open two browser windows — one normal, one incognito — and sign in as each user to test live 1-on-1 chat, typing indicators, likes, and comments in real time!)*
+*(Tip: abre una ventana normal y otra de incógnito para probar chat privado, likes, comentarios y estado "escribiendo..." en vivo.)*
 
----
-
-## REST API
-
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | Server health, active storage mode, DB state |
-| `POST` | `/api/auth/register` | Public | Register account, returns `{ token, user }` |
-| `POST` | `/api/auth/login` | Public | Authenticate account, returns `{ token, user }` |
-| `GET` | `/api/auth/me` | JWT | Current authenticated user profile |
-| `GET` | `/api/posts` | JWT | Feed sorted newest first with likes & comments |
-| `POST` | `/api/posts` | JWT | Create post (optional base64 image ≤ 2 MB) |
-| `PUT` | `/api/posts/:id` | JWT | Edit own post (`403` otherwise) |
-| `DELETE` | `/api/posts/:id` | JWT | Delete own post (`403` otherwise) |
-| `POST` | `/api/posts/:id/like` | JWT | Toggle like on post |
-| `POST` | `/api/posts/:id/comments` | JWT | Add comment to post |
-| `DELETE` | `/api/posts/:id/comments/:commentId` | JWT | Delete comment (author or post owner) |
-| `GET` | `/api/profile/:userId` | JWT | Fetch public user profile |
-| `PUT` | `/api/profile/me` | JWT | Update own profile (name, age, bio, avatar) |
-| `GET` | `/api/friends` | JWT | List friends, pending requests, discoverable users |
-| `POST` | `/api/friends/request/:targetId` | JWT | Send friend request |
-| `POST` | `/api/friends/accept/:requesterId` | JWT | Accept friend request |
-| `POST` | `/api/friends/reject/:requesterId` | JWT | Reject friend request |
-| `DELETE` | `/api/friends/:friendId` | JWT | Remove friend |
-| `GET` | `/api/messages/general` | JWT | Persisted general chat history |
-| `GET` | `/api/messages/private/:otherUserId` | JWT | Persisted 1-on-1 chat history |
-
----
-
-## Socket.IO Events (JWT-authenticated)
-
-- **Presence:** `presence:update` (deduplicated online users across tabs)
-- **Feed:** `posts:nuevo`, `posts:actualizado`, `posts:eliminado`, `posts:liked`, `posts:commented`
-- **Friends:** `friends:updated`
-- **General Chat:** `chat:history`, `chat:send`, `chat:new`, `chat:edit`, `chat:updated`, `chat:delete`, `chat:deleted`, `chat:typing`
-- **Private Chat:** `pm:history`, `pm:send`, `pm:new`, `pm:edit`, `pm:updated`, `pm:delete`, `pm:deleted`, `pm:typing`
-
----
-
-## Tests & CI
+## Pruebas y CI
 
 ```bash
 cd backend
 npm test
 ```
 
-Runs `node:test` integration tests covering REST endpoints, JWT auth, impersonation blocking (`403`), likes/comments, friends workflow, and **real Socket.IO client connections** (unauthenticated rejection, message edit persistence across reconnect, and private message delivery).
+Ejecuta **9 pruebas de integración REST + Socket.IO** (`node:test`) cubriendo JWT, bloqueo de suplantación (`403`), likes/comentarios, amistades, rechazo de sockets sin token, persistencia de edición de mensajes y chat privado. GitHub Actions (`.github/workflows/ci.yml`) corre los tests, compila el frontend y valida Docker Compose.
 
----
+## Estructura del proyecto
 
-## Security & Engineering Upgrades Over Original MVP
+```text
+realtime-social-network/
+├── .github/workflows/ci.yml   # Tests REST/WS + build Vite + Compose check
+├── backend/                   # Express, Socket.IO, JWT, modelos y tests
+├── frontend/                  # React 18 + Vite 6 + Nginx WS proxy
+├── docker-compose.yml
+├── .env.example
+├── LICENSE
+└── README.md
+```
 
-- Removed hardcoded MongoDB Atlas credentials → `.env.example` + Docker Compose env vars.
-- Implemented real JWT authentication across **both** Express REST API and Socket.IO handshake (prevented `usuario_id` impersonation).
-- Persisted chat messages in MongoDB and validated edit/delete by `userId` instead of ephemeral `socket.id`.
-- Deduplicated online presence across multiple tabs.
-- Removed unused/duplicate deps (`mssql`, duplicate `bcrypt`/`bcryptjs`), migrated from `react-scripts 5` (conflicting with React 19) to **Vite 6 + React 18**, and added Nginx WebSocket reverse proxying.
-- Added likes, comments, live typing indicators, unread PM badges, profile bio, dark/light mode, automated tests, and CI.
+## Autor y Licencia
 
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+Desarrollado por **Andersson C.** ([@thelimmp](https://github.com/thelimmp)).  
+Distribuido bajo la licencia [MIT](LICENSE).
